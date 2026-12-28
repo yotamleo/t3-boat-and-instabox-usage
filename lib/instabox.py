@@ -53,9 +53,9 @@ def run_json(binary: str, args: list[str]) -> tuple[Any, str | None]:
 
 
 def _credit(cost: dict[str, Any], now: dt.datetime) -> tuple[dict[str, Any], float]:
-    """The plan's allowance and the credit you bought, as one bar."""
+    """The plan's allowance and the credit you bought, as one bar. Credit that paid the plan's fee is not in it."""
     left = cost["creditRemainingUSD"] + cost["creditsUSD"]
-    total = cost["allowanceUSD"] + cost["creditsUSD"] + cost["creditsUsedUSD"]
+    total = cost["allowanceUSD"] + cost["creditsUSD"] + cost["usageCreditsUSD"]
     limits = {  # at one dollar an hour, card.py's hours are dollars
         "planIncluded": {"vmHours": total, "vmHoursRemaining": left, "periodEnd": cost["periodEnd"]},
         "overagePrices": {"vmHourDollars": 1.0},
@@ -65,7 +65,7 @@ def _credit(cost: dict[str, Any], now: dt.datetime) -> tuple[dict[str, Any], flo
 
 
 def _vms(vms: list[dict[str, Any]], usage: dict[str, Any], now: dt.datetime, cards: bool) -> tuple[list[dict[str, Any]], list[str]]:
-    """The count, then the list, the next to stop first. VMs with the same metadata share a line under its values,
+    """The count, then the list: VMs that never stop, the next to stop, and those that only pause when idle. VMs with the same metadata share a line under its values,
     because a script that starts many tends to give each its own name. Without cards, or without the limit, the
     count and the list are one account, as in card.py."""
     awake = [vm for vm in vms if vm["state"] not in PAUSED | BROKEN]
@@ -78,7 +78,10 @@ def _vms(vms: list[dict[str, Any]], usage: dict[str, Any], now: dt.datetime, car
         name = _name(group[0]["name"], group[0]["id"])
         if len(group) > 1:
             name = _name(" ".join(str(value) for value in group[0]["metadata"].values()), name) + f" ×{len(group)}"
-        endless = sum(not vm.get("deleteAt") and not vm.get("autoSuspendAfterSeconds") for vm in group)
+        endless = sum(
+            not vm.get("deleteAt") and not vm.get("autoSuspendAfterSeconds") and (vm.get("maxRunMinutes") or -1) < 0
+            for vm in group
+        )
         if endless:
             warnings.append(f"{name} has auto-stop disabled" if len(group) == 1 else f"{endless} of {name} have auto-stop disabled")
         ends = sorted(end for end in (boat.parse_iso(vm.get("deleteAt")) for vm in group) if end)
@@ -89,7 +92,8 @@ def _vms(vms: list[dict[str, Any]], usage: dict[str, Any], now: dt.datetime, car
         elif endless:
             until = " · no auto-stop"
         mark = card.SIGN + "\u2005" if endless else card.RUNNING
-        rows.append((ends[0] if ends else now, mark + _text(name + until), len(group)))
+        order = (0 if endless else 1 if ends else 2, ends[0] if ends else now)
+        rows.append((order, mark + _text(name + until), len(group)))
     rows.sort(key=lambda row: row[0])
     lines = [line for _, line, _ in rows[: card.MAX_LINES]]
     rest = sum(count for _, _, count in rows[card.MAX_LINES:])
@@ -140,7 +144,7 @@ def build(usage: Any, vms: Any, errors: dict[str, str], now: dt.datetime | None 
             credit, left = _credit(usage["cost"], now)
             vm_accounts, vm_notes = _vms(vms, usage, now, cards=bool(credit["windows"]))
             start_accounts, start_notes = _starts(usage["cost"])
-        except (KeyError, TypeError, AttributeError) as error:
+        except (KeyError, TypeError, ValueError, AttributeError) as error:
             warnings.append(f"Instabox's answer has a shape this version does not know ({type(error).__name__}: {error})")
         else:
             if left < card.LOW_CREDIT:

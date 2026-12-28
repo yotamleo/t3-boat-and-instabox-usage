@@ -23,7 +23,8 @@ USAGE = {
         "allowanceUSD": 5,
         "creditRemainingUSD": 0,
         "creditsUSD": 12.5,
-        "creditsUsedUSD": 2.5,
+        "creditsUsedUSD": 22.5,  # with the plan's fee
+        "usageCreditsUSD": 2.5,
         "autoTopUp": False,
         "starts": {
             "windows": [
@@ -40,7 +41,7 @@ USAGE = {
     },
 }
 VM = {"id": "m_1", "name": "api-dev", "state": "running", "vcpus": 4, "metadata": {}, "deleteAt": "2026-12-25T02:29:28Z",
-      "autoSuspendAfterSeconds": 0}
+      "autoSuspendAfterSeconds": 0, "maxRunMinutes": -1}
 
 
 def usage(cost=(), starts=()):
@@ -84,10 +85,13 @@ class BuildTests(unittest.TestCase):
 
     def test_a_vm_that_never_stops_or_broke_warns(self):
         endless = dict(VM, id="m_2", name="forever", deleteAt=None)
-        shown = self.build(vms=[endless, dict(VM, id="m_3", name="broken", state="error"), dict(endless, id="m_4", name="idles", autoSuspendAfterSeconds=600)])
+        shown = self.build(vms=[endless, dict(VM, id="m_3", name="broken", state="error"), dict(endless, id="m_4", name="idles", autoSuspendAfterSeconds=600),
+                                 dict(endless, id="m_5", name="one-hour", maxRunMinutes=60), dict(VM, id="m_6")])
         self.assertEqual(shown[:2], ["\u26a0\ufe0f VM broken is in state error.", "\u26a0\ufe0f Forever has auto-stop disabled."])
         self.assertIn("\u26a0\ufe0f forever · no auto-stop", shown)
         self.assertIn("\U0001f7e2 idles", shown)
+        self.assertIn("\U0001f7e2 one-hour", shown)
+        self.assertLess(shown.index("\U0001f7e2 api-dev · until Fri 02:29"), shown.index("\U0001f7e2 idles"))
 
     def test_starts_that_cost_money_warn(self):
         windows = [{"window": "day", "included": 100, "used": 130}]
@@ -97,12 +101,12 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(shown[shown.index("Almost used up") + 1], "Included starts, today · 130 of 100 | 0% left")
 
     def test_low_credit_is_a_second_window(self):
-        shown = self.build(usage({"creditsUSD": 2, "creditsUsedUSD": 13}))
+        shown = self.build(usage({"creditsUSD": 2, "usageCreditsUSD": 13}))
         self.assertEqual(shown[0], "\u26a0\ufe0f Instabox credit is low: $2.00.")
         self.assertIn("Plan month | 23% left", shown)
 
     def test_an_account_without_credit_is_a_plain_list(self):
-        shown = self.build(usage({"allowanceUSD": 0, "creditsUSD": 0, "creditsUsedUSD": 0}), [VM])
+        shown = self.build(usage({"allowanceUSD": 0, "creditsUSD": 0, "usageCreditsUSD": 0}), [VM])
         self.assertIn("Plan credit not read", shown)
         self.assertIn("VMs, with paused ones · 3 of 50", shown)
 
@@ -112,6 +116,7 @@ class BuildTests(unittest.TestCase):
         shown = self.build({"machines": 1})
         self.assertEqual(len(shown), 1)
         self.assertIn("a shape this version does not know (KeyError: 'cost')", shown[0])
+        self.assertIn("a shape this version does not know (ValueError", self.build(usage({"costUSD": "7.50"}))[0])
 
 
 class ReadTests(unittest.TestCase):

@@ -83,7 +83,7 @@ T3 Code can poll an "HTTP quota source", a local address that answers with perce
 
 T3 polls every 5 minutes by default, so a short CI job may never show as active.
 
-The answer contains the names of your VMs, repos, and CI jobs. It has no password. It listens only on your own machine and refuses requests for any other host name, but any program or user on that machine can read it.
+The answer contains the names of your VMs, repos, and CI jobs, and the metadata values of Instabox VMs that share a line. It has no password. It listens only on your own machine and refuses requests for any other host name, but any program or user on that machine can read it.
 
 The Instabox card listens on `127.0.0.1:8792`, and `lib/instabox.py` runs two read-only `instabox` commands.
 
