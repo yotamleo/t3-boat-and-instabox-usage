@@ -182,6 +182,10 @@ def _limit_accounts(raw: dict[str, Any]) -> list[dict[str, Any]]:
             rows.append(_limit_window(f"starts-{key}", name, _dict(starts.get(key)).get("used"), _dict(starts.get(key)).get("limit")))
     allowance = _dict(_dict(raw.get("snapshots")).get("savedAllowance"))
     rows.append(_limit_window("snapshots", "Saved snapshots", allowance.get("used"), allowance.get("included")))
+    return _limit_groups(rows)
+
+
+def _limit_groups(rows: list[dict[str, Any] | None]) -> list[dict[str, Any]]:
     almost = [row for row in rows if row and 100.0 - row["usedPercent"] <= ALMOST_USED_UP]
     rest = [row for row in rows if row and row not in almost]
     accounts = [_account("almost", _text("Almost used up"), almost), _account("limits", _text("Plan limits"), rest)]
@@ -262,13 +266,30 @@ def _ci_accounts(ci: Any, active: Any, now: dt.datetime) -> list[dict[str, Any]]
     return [*accounts, _account("ci-week", UNDER + _text("Last 7 days: " + " · ".join(parts)))]
 
 
-def _notes(errors: dict[str, str], warnings: list[str]) -> list[str]:
-    if errors and len(errors) == len(CALLS) and len(set(errors.values())) == 1:
-        notes = [f"Could not read Boat: {next(iter(errors.values()))}"]
+def _notes(errors: dict[str, str], warnings: list[str], service: str = "Boat", calls: int = len(CALLS)) -> list[str]:
+    if errors and len(errors) == calls and len(set(errors.values())) == 1:
+        notes = [f"Could not read {service}: {next(iter(errors.values()))}"]
     else:
-        notes = [f"Could not read Boat {name}: {message}" for name, message in errors.items()]
+        notes = [f"Could not read {service} {name}: {message}" for name, message in errors.items()]
     notes += [warning[:1].upper() + warning[1:] for warning in warnings]
     return [note if note.endswith((".", "!", "?")) else note + "." for note in notes]
+
+
+def _drop_windows(accounts: list[dict[str, Any]]) -> None:
+    """Make every window a line of its account, for the css's plain list."""
+    for account in accounts:
+        rows = [INDENT + re.sub(f"^{BLANK}.\u2003", "", window["label"]) for window in account["windows"]]
+        label = account["label"].split("\n")[0] if account["id"] == "credit" else "\n".join([account["label"], *rows])
+        account.update(label=label, windows=[])
+
+
+def _with_warnings(notes: list[str], accounts: list[dict[str, Any]]) -> dict[str, Any]:
+    """The answer, with an account per warning first. The sign is for the phone. The css draws its own."""
+    labels = [_text(_cut(note, NOTE_CHARS)) for note in notes]
+    if labels and not any(account["windows"] for account in accounts):  # then the css finds only one warning
+        labels = [("\n" + INDENT).join(labels)]
+    warnings = [_account(f"note-{n}", f"{SIGN} {label}") for n, label in enumerate(labels)]
+    return {"version": 1, "accounts": warnings + accounts}
 
 
 def build(raw: dict[str, Any], errors: dict[str, str], now: dt.datetime | None = None) -> dict[str, Any]:
@@ -294,18 +315,10 @@ def build(raw: dict[str, Any], errors: dict[str, str], now: dt.datetime | None =
         vms = _vm_accounts(raw, report, now, cards=bool(credit["windows"]))
         accounts = [credit, *vms, *_ci_accounts(raw.get("CI jobs"), raw.get("active CI jobs"), now), *_limit_accounts(raw)]
         if not (credit["windows"] and vms[-1]["windows"]):
-            for account in accounts:
-                rows = [INDENT + re.sub(f"^{BLANK}.\u2003", "", window["label"]) for window in account["windows"]]
-                label = account["label"].split("\n")[0] if account is credit else "\n".join([account["label"], *rows])
-                account.update(label=label, windows=[])
+            _drop_windows(accounts)
             if "limits" not in errors:
                 notes.append("Boat's limits did not include the plan credit or the VM limit.")
-    # The sign is for the phone. The css draws its own.
-    labels = [_text(_cut(note, NOTE_CHARS)) for note in notes]
-    if labels and not any(account["windows"] for account in accounts):  # then the css finds only one warning
-        labels = [("\n" + INDENT).join(labels)]
-    warnings = [_account(f"note-{n}", f"{SIGN} {label}") for n, label in enumerate(labels)]
-    return {"version": 1, "accounts": warnings + accounts}
+    return _with_warnings(notes, accounts)
 
 
 def read_boat(runner: Callable[..., tuple[Any | None, str | None]] = boat.run_boat_json) -> dict[str, Any]:
@@ -347,15 +360,15 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
-def main(argv: list[str]) -> int:
+def main(argv: list[str], handler: type[Handler] = Handler) -> int:
     if argv == ["--print"]:
-        print(json.dumps(read_boat(), indent=2))
+        print(json.dumps(handler.read(), indent=2))
         return 0
     if argv:
-        print("usage: card.py [--print]", file=sys.stderr)
+        print("usage: %s [--print]" % os.path.basename(sys.argv[0]), file=sys.stderr)
         return 1
     with socket.socket(fileno=os.dup(0)) as connection:
-        Handler(connection, connection.getpeername(), None)  # type: ignore[arg-type]
+        handler(connection, connection.getpeername(), None)  # type: ignore[arg-type]
     return 0
 
 

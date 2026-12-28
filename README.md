@@ -35,6 +35,21 @@ Open **Usage > Limits** in T3. The card shows up within a few seconds, with no r
 
 Install it on one machine only. T3's Limits page combines every connected machine, so a second install shows a second card.
 
+## Instabox
+
+The same script can show your [Instabox](https://instabox.sh) account on a card of its own, under the Boat card. You need the `instabox` command, signed in with `instabox login`. You do not need Boat for it.
+
+```bash
+./t3-boat-usage install instabox
+```
+
+`remove instabox` and `print instabox` work the same way. This card differs from Boat's in four places:
+
+- **Credit** is the plan's monthly allowance and the credit you bought, together.
+- **VMs** with the same metadata share a line, so `create --meta job=web-tests` groups the VMs that a script starts.
+- **Starts** take the place of the CI jobs, with what you used this month and whether auto top-up is on.
+- **Warnings** also tell you when the included starts are used up and the next one costs money.
+
 ## How to read it
 
 - **Credit bar.** The bar is the plan credit you have left. The white line is how much of the month is left. If the bar ends before the line, you are spending faster than the month passes.
@@ -70,7 +85,9 @@ T3 polls every 5 minutes by default, so a short CI job may never show as active.
 
 The answer contains the names of your VMs, repos, and CI jobs. It has no password. It listens only on your own machine and refuses requests for any other host name, but any program or user on that machine can read it.
 
-Set `T3_BOAT_PORT` to use another port, and `T3CODE_HOME` if T3's home folder is not `~/.t3`.
+The Instabox card listens on `127.0.0.1:8792`, and `lib/instabox.py` runs two read-only `instabox` commands.
+
+Set `T3_BOAT_PORT` or `T3_INSTABOX_PORT` to use another port, and `T3CODE_HOME` if T3's home folder is not `~/.t3`.
 
 ## Known limits
 
@@ -78,12 +95,15 @@ Set `T3_BOAT_PORT` to use another port, and `T3CODE_HOME` if T3's home folder is
 - The css also applies to any other HTTP quota source you add, and it will look wrong there.
 - Boat reports when the billing period ends but not when it starts, so the pace line assumes it started one calendar month earlier.
 - I tested it on Boat's $20 and $100 plans. The hourly VM prices are in `lib/boat.py`, as of December 2026.
+- The css cannot tell the two cards apart by name. It gives the second one the Instabox icon and color, so an Instabox card without a Boat card looks like Boat's.
+- The Instabox card was tested on the Pro plan only.
 - It does not support Windows.
 
 ## Develop
 
 ```bash
 python3 -I tests/test_card.py
+python3 -I tests/test_instabox.py
 ```
 
 `lib/card.css` contains two small fonts that draw nothing and only set character widths. `tools/make_fonts.py` builds them.
