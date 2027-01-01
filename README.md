@@ -45,6 +45,7 @@ Install it on one machine only. T3's Limits page combines every connected machin
 - **Credit bar.** The bar is the plan credit you have left. The white line is how much of the month is left. If the bar ends before the line, you are spending faster than the month passes.
 - **Amber.** The credit bar turns amber when plan credit and wallet together are under $5. A plan limit with 10% or less left moves to an amber "Almost used up" list.
 - **VMs.** Each line is a VM you started and the time it stops. The next one to stop is first. VMs that Boat started for CI are only counted.
+- **Starts.** Boat counts the starts of the last 24 hours, hour, and minute, so they never reset all at once. Each start frees up when it is that old. When a limit is full, the line says in how many hours the next start frees up, and at what time.
 - **Warnings.** The card warns about a VM with auto-stop turned off, a VM in trouble, a CI job that Boat refused or paused, a payment that is past due, and anything it could not read. A CI job that ran and failed is only counted.
 
 ![The Boat card with warnings, low credit, and limits that are almost used up](docs/warnings.png)
@@ -53,7 +54,7 @@ Install it on one machine only. T3's Limits page combines every connected machin
 
 - **Credit** is the plan's monthly allowance and the credit you bought, together.
 - **VMs** with the same metadata share a line, so `create --meta job=web-tests` groups the VMs that a script starts.
-- **Starts** take the place of the CI jobs, with what you used this month and whether auto top-up is on.
+- **Starts** take the place of the CI jobs, with what you used this month and whether auto top-up is on. The day's starts reset at midnight UTC, and the line says in how many hours that is, and the time on the machine that runs the card. The hour and the minute work like Boat's.
 - **Warnings** also tell you when the included starts are used up and the next one costs money.
 
 ## On your phone

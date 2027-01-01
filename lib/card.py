@@ -43,6 +43,7 @@ UNDER = BLANK + "\u2003"  # an indent as wide, for a label that starts with it
 BLUE, ORANGE = "\U0001f7e6", "\U0001f7e7"  # squares, the only colored bar that plain text allows
 SQUARES = 15  # in a full bar on the phone, unless the file below says otherwise. This fits small iPhones.
 SQUARES_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "phone-squares")
+ROLLING = {"day": "each frees after 24 h", "hour": "each frees after 1 h", "minute": "each frees after 1 min"}  # no reset
 LINES_PER_SQUARE = 1.54  # how many characters of the thin line are as wide as a square, on an iPhone
 CALLS = {
     "sandboxes": ["list", "--filter", "re"],
@@ -121,6 +122,12 @@ def _clock(moment: dt.datetime, now: dt.datetime) -> str:
     return local.strftime("%H:%M" if local.date() == now.astimezone().date() else "%a %H:%M")
 
 
+def _countdown(moment: dt.datetime, now: dt.datetime) -> str:
+    minutes = max(1, round((moment - now).total_seconds() / 60))
+    left = f"{minutes} min" if minutes < 60 else f"{round(minutes / 60)} h"
+    return f"in {left} ({_clock(moment, now)})"
+
+
 def _dict(value: Any) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
@@ -164,22 +171,26 @@ def _credit_account(limits: dict[str, Any], credit: dict[str, Any], low: bool, n
     return _account("credit", _text(f"${dollars_left:.2f}", details) + "\n" + _phone_bar(left, month, low, _squares()), windows)
 
 
-def _limit_window(id_: str, name: str, used: Any, total: Any) -> dict[str, Any] | None:
+def _limit_window(id_: str, name: str, used: Any, total: Any, resets: str = "") -> dict[str, Any] | None:
     used, total = boat.num(used), boat.num(total)
     if used is None or not total:
         return None
     left = max(0.0, 100.0 - 100.0 * used / total)
-    return _window(id_, "other", _bar(left) + UNDER[1:] + _text(f"{name} · {used:.0f} of {total:.0f}"), 100.0 - left)
+    return _window(id_, "other", _bar(left) + UNDER[1:] + _text(f"{name} · {used:.0f} of {total:.0f}" + (f" · {resets}" if resets else "")), 100.0 - left)
 
 
-def _limit_accounts(raw: dict[str, Any]) -> list[dict[str, Any]]:
+def _limit_accounts(raw: dict[str, Any], now: dt.datetime) -> list[dict[str, Any]]:
     """The plan limits as rows of one account. Those with 10% or less left get their own account before it,
-    which the css draws in amber. "VMs at once" is with the VMs."""
+    which the css draws in amber. "VMs at once" is with the VMs. Boat counts starts over rolling windows, so they never
+    reset at once. It says when the next one frees only for a window that is full."""
     rows = []
-    starts = _dict(_dict(raw.get("limits")).get("starts"))
+    limits = _dict(raw.get("limits"))
+    starts, full = _dict(limits.get("starts")), _dict(limits.get("startWindowFull"))
+    frees = boat.parse_iso(full.get("freesAt"))
     if starts and not starts.get("unlimited"):
         for key, name in (("day", "Starts, last 24 hours"), ("hour", "Starts, last hour"), ("minute", "Starts, last minute")):
-            rows.append(_limit_window(f"starts-{key}", name, _dict(starts.get(key)).get("used"), _dict(starts.get(key)).get("limit")))
+            resets = f"next frees {_countdown(frees, now)}" if frees and full.get("window") == key else ROLLING[key]
+            rows.append(_limit_window(f"starts-{key}", name, _dict(starts.get(key)).get("used"), _dict(starts.get(key)).get("limit"), resets))
     allowance = _dict(_dict(raw.get("snapshots")).get("savedAllowance"))
     rows.append(_limit_window("snapshots", "Saved snapshots", allowance.get("used"), allowance.get("included")))
     return _limit_groups(rows)
@@ -313,7 +324,7 @@ def build(raw: dict[str, Any], errors: dict[str, str], now: dt.datetime | None =
         low = any("credit is low" in warning for warning in report["warnings"])
         credit = _credit_account(_dict(raw.get("limits")), report["credit"], low, now)
         vms = _vm_accounts(raw, report, now, cards=bool(credit["windows"]))
-        accounts = [credit, *vms, *_ci_accounts(raw.get("CI jobs"), raw.get("active CI jobs"), now), *_limit_accounts(raw)]
+        accounts = [credit, *vms, *_ci_accounts(raw.get("CI jobs"), raw.get("active CI jobs"), now), *_limit_accounts(raw, now)]
         if not (credit["windows"] and vms[-1]["windows"]):
             _drop_windows(accounts)
             if "limits" not in errors:

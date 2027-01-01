@@ -162,9 +162,9 @@ class BuildTests(unittest.TestCase):
             "0 CI jobs active",
             "Last 7 days: 47 jobs · 1 failed · $0.35",
             "Plan limits",
-            "Starts, last 24 hours · 38 of 200 | 81% left",
-            "Starts, last hour · 0 of 60 | 100% left",
-            "Starts, last minute · 0 of 12 | 100% left",
+            "Starts, last 24 hours · 38 of 200 · each frees after 24 h | 81% left",
+            "Starts, last hour · 0 of 60 · each frees after 1 h | 100% left",
+            "Starts, last minute · 0 of 12 · each frees after 1 min | 100% left",
             "Saved snapshots · 0 of 10 | 100% left",
         ])
         plan, = by_id(answer, "credit")["windows"]
@@ -235,6 +235,13 @@ class BuildTests(unittest.TestCase):
         self.assertEqual([w["id"] for w in by_id(answer, "almost")["windows"]], ["starts-day", "snapshots"])
         self.assertEqual([w["id"] for w in by_id(answer, "limits")["windows"]], ["starts-hour", "starts-minute"])
 
+    def test_a_full_start_window_says_when_the_next_start_frees(self):
+        limits = dict(LIMITS, starts=dict(LIMITS["starts"], day={"limit": 200, "used": 200, "remaining": 0}),
+                      startWindowFull={"window": "day", "limit": 200, "freesAt": "2026-12-25T04:04:32.830Z"})
+        shown = lines(self.build(raw(limits=limits)))
+        self.assertIn("Starts, last 24 hours · 200 of 200 · next frees in 4 h (Fri 04:04) | 0% left", shown)
+        self.assertIn("Starts, last hour · 0 of 60 · each frees after 1 h | 100% left", shown)
+
     def test_unlimited_starts_and_unread_snapshots_are_left_out(self):
         payload = raw(limits=dict(LIMITS, starts=dict(LIMITS["starts"], unlimited=True)))
         del payload["snapshots"]
@@ -251,7 +258,7 @@ class BuildTests(unittest.TestCase):
         missing = "\u26a0\ufe0f Boat's limits did not include the plan credit or the VM limit."
         for payload, errors, note, credit, row in (
             (unread, {"limits": "boom"}, "\u26a0\ufe0f Could not read Boat limits: boom.", "Plan credit not read", "\U0001f7e2 web-tests · until Fri 02:29"),
-            (no_credit, {}, missing, "Plan credit not read", "Starts, last 24 hours · 38 of 200"),
+            (no_credit, {}, missing, "Plan credit not read", "Starts, last 24 hours · 38 of 200 · each frees after 24 h"),
             (no_vm_limit, {}, missing, "$19.00 of $20.00 credit left", "\U0001f7e2 web-tests · until Fri 02:29"),
         ):
             with self.subTest(note=note, credit=credit):
