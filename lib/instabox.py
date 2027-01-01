@@ -21,7 +21,7 @@ from typing import Any
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import boat  # noqa: E402
 import card  # noqa: E402
-from card import _account, _clock, _limit_window, _name, _text  # noqa: E402
+from card import _account, _clock, _countdown, _limit_window, _name, _text  # noqa: E402
 
 CALLS = {"usage": ["usage", "--json"], "VMs": ["ls", "--json"]}
 PAUSED = {"stopped", "suspended", "paused"}
@@ -110,8 +110,9 @@ def _vms(vms: list[dict[str, Any]], usage: dict[str, Any], now: dt.datetime, car
     return [_account("vms", title), _account("vm-list", "\n".join(lines), windows)], warnings
 
 
-def _starts(cost: dict[str, Any]) -> tuple[list[dict[str, Any]], list[str]]:
-    """The starts today, the month in dollars, and the limits. A start past the included ones can cost money."""
+def _starts(cost: dict[str, Any], now: dt.datetime) -> tuple[list[dict[str, Any]], list[str]]:
+    """The starts today, the month in dollars, and the limits. A start past the included ones can cost money.
+    The day is the calendar day in UTC. The hour and the minute are rolling windows."""
     starts = cost["starts"]
     by_window = {window["window"]: window for window in starts["windows"]}
     today = by_window["day"]
@@ -123,12 +124,14 @@ def _starts(cost: dict[str, Any]) -> tuple[list[dict[str, Any]], list[str]]:
         _account("ci", _text(f"{today['used']} {'start' if today['used'] == 1 else 'starts'}", f"today · {today['included']} included")),
         _account("ci-week", card.UNDER + _text("This month: " + " · ".join(month))),
     ]
+    midnight = (now.astimezone(dt.timezone.utc) + dt.timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    resets = dict(card.ROLLING, day=f"resets {_countdown(midnight, now)}")
     rows = [
-        _limit_window(f"starts-{key}", name, by_window[key]["used"], by_window[key]["included"])
+        _limit_window(f"starts-{key}", name, by_window[key]["used"], by_window[key]["included"], resets[key])
         for key, name in (("day", "Included starts, today"), ("hour", "Included starts, last hour"), ("minute", "Starts, last minute"))
         if key in by_window
     ]
-    rows.append(_limit_window("starts-extra", "Dollars for extra starts, today", starts["extraDayUSD"], starts.get("extraDayCapUSD", 0)))
+    rows.append(_limit_window("starts-extra", "Dollars for extra starts, today", starts["extraDayUSD"], starts.get("extraDayCapUSD", 0), resets["day"]))
     price = starts["nextStartUSD"]
     warnings = [f"The included starts are used up, so the next one costs ${price:.2f}"] if price else []
     return accounts + card._limit_groups(rows), warnings
@@ -143,7 +146,7 @@ def build(usage: Any, vms: Any, errors: dict[str, str], now: dt.datetime | None 
         try:
             credit, left = _credit(usage["cost"], now)
             vm_accounts, vm_notes = _vms(vms, usage, now, cards=bool(credit["windows"]))
-            start_accounts, start_notes = _starts(usage["cost"])
+            start_accounts, start_notes = _starts(usage["cost"], now)
         except (KeyError, TypeError, ValueError, AttributeError) as error:
             warnings.append(f"Instabox's answer has a shape this version does not know ({type(error).__name__}: {error})")
         else:

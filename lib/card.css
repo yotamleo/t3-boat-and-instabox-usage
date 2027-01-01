@@ -421,16 +421,23 @@ section.rounded-xl.border.p-4:has(> div.space-y-1 > h3) {
       }
     }
     & > :nth-child(n + 2 of :has(> div)) {
-      --boat-bar-top: 1.5rem;
+      --boat-bar-top: -0.625rem; /* above the label, which can take two lines */
       --boat-bar-left: 0px;
       --boat-bar-width: 100cqi;
       grid-template-columns: minmax(0, 1fr);
 
       & > div {
-        padding-bottom: 1rem;
+        padding-top: 0.625rem;
       }
-      & > div:last-child {
-        padding-bottom: 0.625rem;
+      & > div > span {
+        padding-top: 0.625rem;
+      }
+      & > div > span:first-child {
+        margin-right: 4rem;
+
+        &::after {
+          top: 0;
+        }
       }
     }
 

@@ -72,10 +72,10 @@ class BuildTests(unittest.TestCase):
             "40 starts today · 100 included",
             "This month: $7.50 used · auto top-up off",
             "Plan limits",
-            "Included starts, today · 40 of 100 | 60% left",
-            "Included starts, last hour · 10 of 40 | 75% left",
-            "Starts, last minute · 0 of 10 | 100% left",
-            "Dollars for extra starts, today · 0 of 5 | 100% left",
+            "Included starts, today · 40 of 100 · resets in 20 min (Fri 00:00) | 60% left",
+            "Included starts, last hour · 10 of 40 · each frees after 1 h | 75% left",
+            "Starts, last minute · 0 of 10 · each frees after 1 min | 100% left",
+            "Dollars for extra starts, today · 0 of 5 · resets in 20 min (Fri 00:00) | 100% left",
         ])
 
     def test_vms_with_the_same_metadata_share_a_line(self):
@@ -98,7 +98,7 @@ class BuildTests(unittest.TestCase):
         shown = self.build(usage({"autoTopUp": True}, {"windows": windows, "nextStartUSD": 0.05, "extraMonth": 30, "extraMonthUSD": 1.5}))
         self.assertEqual(shown[0], "\u26a0\ufe0f The included starts are used up, so the next one costs $0.05.")
         self.assertIn("This month: $7.50 used · 30 extra starts for $1.50 · auto top-up on", shown)
-        self.assertEqual(shown[shown.index("Almost used up") + 1], "Included starts, today · 130 of 100 | 0% left")
+        self.assertEqual(shown[shown.index("Almost used up") + 1], "Included starts, today · 130 of 100 · resets in 20 min (Fri 00:00) | 0% left")
 
     def test_low_credit_is_a_second_window(self):
         shown = self.build(usage({"creditsUSD": 2, "usageCreditsUSD": 13}))
