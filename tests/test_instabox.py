@@ -110,6 +110,14 @@ class BuildTests(unittest.TestCase):
         self.assertIn("Plan credit not read", shown)
         self.assertIn("VMs, with paused ones · 3 of 50", shown)
 
+    def test_fields_that_instabox_leaves_out_when_zero_or_off(self):
+        answer = usage()
+        del answer["cost"]["usageCreditsUSD"], answer["cost"]["autoTopUp"], answer["cost"]["starts"]["extraDayCapUSD"]
+        shown = self.build(answer)
+        self.assertEqual(shown[0], "$12.50 of $17.50 credit left")
+        self.assertIn("This month: $7.50 used · auto top-up off", shown)
+        self.assertFalse([line for line in shown if "Dollars for extra starts" in line])
+
     def test_errors_and_unknown_answers_are_one_warning(self):
         self.assertEqual(self.build(None, errors={name: "not signed in" for name in instabox.CALLS}), ["\u26a0\ufe0f Could not read Instabox: not signed in."])
         self.assertEqual(self.build(None, errors={"VMs": "boom"}), ["\u26a0\ufe0f Could not read Instabox VMs: boom."])
