@@ -55,7 +55,7 @@ def run_json(binary: str, args: list[str]) -> tuple[Any, str | None]:
 def _credit(cost: dict[str, Any], now: dt.datetime) -> tuple[dict[str, Any], float]:
     """The plan's allowance and the credit you bought, as one bar. Credit that paid the plan's fee is not in it."""
     left = cost["creditRemainingUSD"] + cost["creditsUSD"]
-    total = cost["allowanceUSD"] + cost["creditsUSD"] + cost["usageCreditsUSD"]
+    total = cost["allowanceUSD"] + cost["creditsUSD"] + cost.get("usageCreditsUSD", 0)  # Instabox leaves out a zero
     limits = {  # at one dollar an hour, card.py's hours are dollars
         "planIncluded": {"vmHours": total, "vmHoursRemaining": left, "periodEnd": cost["periodEnd"]},
         "overagePrices": {"vmHourDollars": 1.0},
@@ -118,7 +118,7 @@ def _starts(cost: dict[str, Any]) -> tuple[list[dict[str, Any]], list[str]]:
     month = [f"${cost['costUSD']:.2f} used"]
     if starts["extraMonth"]:
         month.append(f"{starts['extraMonth']} extra starts for ${starts['extraMonthUSD']:.2f}")
-    month.append(f"auto top-up {'on' if cost['autoTopUp'] else 'off'}")
+    month.append(f"auto top-up {'on' if cost.get('autoTopUp') else 'off'}")
     accounts = [
         _account("ci", _text(f"{today['used']} {'start' if today['used'] == 1 else 'starts'}", f"today · {today['included']} included")),
         _account("ci-week", card.UNDER + _text("This month: " + " · ".join(month))),
@@ -128,7 +128,7 @@ def _starts(cost: dict[str, Any]) -> tuple[list[dict[str, Any]], list[str]]:
         for key, name in (("day", "Included starts, today"), ("hour", "Included starts, last hour"), ("minute", "Starts, last minute"))
         if key in by_window
     ]
-    rows.append(_limit_window("starts-extra", "Dollars for extra starts, today", starts["extraDayUSD"], starts["extraDayCapUSD"]))
+    rows.append(_limit_window("starts-extra", "Dollars for extra starts, today", starts["extraDayUSD"], starts.get("extraDayCapUSD", 0)))
     price = starts["nextStartUSD"]
     warnings = [f"The included starts are used up, so the next one costs ${price:.2f}"] if price else []
     return accounts + card._limit_groups(rows), warnings
