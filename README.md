@@ -30,6 +30,8 @@ cd t3-boat-usage
 
 Open **Usage > Limits** in T3. The card shows up within a few seconds, with no restart. If T3 asks "Show agent usage?", answer that first, because the question covers the page. Keep the folder, because T3 gets its numbers from the code in it. To update, run `git pull` and then `./t3-boat-usage install` again.
 
+This repository used to have the Instabox card too. If you installed that card from here, update as above and then run `install` from [t3-instabox-usage](https://github.com/yotamleo/t3-instabox-usage), which takes over the old listener and settings. If you had only the Instabox card, run `./t3-boat-usage remove` here instead of `install`, to take out the old css.
+
 | Command | What it does |
 | --- | --- |
 | `./t3-boat-usage install` | Adds the card on this machine |
