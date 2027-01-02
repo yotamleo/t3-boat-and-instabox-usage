@@ -142,6 +142,8 @@ class BuildTests(unittest.TestCase):
             self.assertTrue(all(i.startswith("jobs-") for i in ids[credit + len(vms) + 2:week]))
             self.assertIn(ids[week + 1:], ([], ["limits"], ["almost"], ["almost", "limits"]))
             self.assertEqual(windowed, ["credit", vms[-1], *ids[week + 1:]])
+        # Nor may it have the shape of the Instabox card, which the css leaves alone.
+        self.assertFalse(len(ids) > 1 and not answer["accounts"][-1]["windows"] and (answer["accounts"][-2]["windows"] or len(ids) == 2))
         for account in answer["accounts"]:
             # In a title, a plain space is where the css starts a new line. Other lines have it only as an indent.
             title, *rest = account["label"].split("\n")
@@ -496,13 +498,12 @@ class InstallTest(unittest.TestCase):
         path.write_text(f"#!/bin/sh\n{body}\n")
         path.chmod(0o755)
 
-    def run_t3(self, command="install", fails=False, service=()):
+    def run_t3(self, command="install", fails=False):
         env = dict(os.environ, HOME=str(self.home), LC_ALL="C", PYTHONUTF8="0", PYTHONCOERCECLOCALE="0",
                    PATH=f"{self.home / 'stub'}:{os.environ['PATH']}")
         env.pop("T3CODE_HOME", None)
         env.pop("T3_BOAT_PORT", None)
-        env.pop("T3_INSTABOX_PORT", None)
-        done = subprocess.run([str(self.checkout / "t3-boat-usage"), command, *service], env=env, capture_output=True, text=True, encoding="utf-8")
+        done = subprocess.run([str(self.checkout / "t3-boat-usage"), command], env=env, capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(done.returncode, int(fails), done.stderr)
         return done.stderr if fails else done.stdout
 
@@ -533,30 +534,6 @@ class InstallTest(unittest.TestCase):
                     self.run_t3("remove")
                     self.assertEqual(json.loads(self.settings.read_text(encoding="utf-8")), after)
                     self.assertFalse((self.home / service).exists())
-
-    def test_instabox_is_a_second_card_after_boat(self):
-        path = self.theme("mine", {"name": "Mine"})
-        self.stub("instabox")
-        for system in ("Linux", "Darwin"):
-            with self.subTest(system=system):
-                self.stub("uname", f"echo {system}")
-                self.assertIn("Instabox says:", self.run_t3(service=["instabox"]))
-                self.run_t3()
-                sources = json.loads(self.settings.read_text())["usageLimitSources"]
-                self.assertEqual([(name, source["url"][-10:]) for name, source in sources.items()],
-                                 [("boat", "8791/quota"), ("instabox", "8792/quota")])
-                self.settings.write_text(json.dumps({"usageLimitSources": dict(sources, hub={"kind": "cliproxy"})}))
-                self.assertIn("T3 settings: no change", self.run_t3(service=["instabox"]))  # it stays before the hub
-                self.settings.write_text(json.dumps({"usageLimitSources": sources}))
-                if system == "Linux":
-                    service = (self.home / ".config/systemd/user/t3-instabox-usage@.service").read_text()
-                    self.assertIn('/lib/instabox.py"\n', service)
-                    self.assertIn(f'env "T3_INSTABOX_BIN={self.home}/stub/instabox" "/', service)
-                self.run_t3("remove")
-                self.assertEqual(list(json.loads(self.settings.read_text())["usageLimitSources"]), ["instabox"])
-                self.assertIn("section", self.css_of(path))  # the other card still needs it
-                self.run_t3("remove", service=["instabox"])
-                self.assertEqual(self.css_of(path), "")
 
     def test_the_service_finds_a_folder_with_an_odd_name(self):
         self.stub("uname", "echo Linux")

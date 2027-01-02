@@ -20,6 +20,5 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python3 -I tests/test_card.py
-      - run: python3 -I tests/test_instabox.py
       - if: runner.os == 'Linux'
         run: shellcheck t3-boat-usage
