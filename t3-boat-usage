@@ -5,27 +5,27 @@
 #   ./t3-boat-usage style     add only the look, for a machine that shows another machine's card
 #   ./t3-boat-usage remove    undo all of it
 #   ./t3-boat-usage print     print the answer T3 gets, and change nothing
-#   With `instabox` after it, a command is for a card of Instabox (instabox.sh): ./t3-boat-usage install instabox
 #
 # `install` makes systemd or launchd listen on 127.0.0.1:8791 and run lib/card.py once per T3 request, adds a
 # "boat" usage source to T3's settings, and appends lib/card.css to your own T3 themes. T3 needs no restart.
 # The listener runs the code in this folder, so keep it. It is safe to run any of these again.
 #
-# The Instabox card is the same with port 8792, lib/instabox.py, and an "instabox" source.
-#
-# T3_BOAT_PORT and T3_INSTABOX_PORT set another port. T3CODE_HOME is T3's home folder, ~/.t3 if unset.
+# T3_BOAT_PORT sets another port. T3CODE_HOME is T3's home folder, ~/.t3 if unset.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
+PORT="${T3_BOAT_PORT:-8791}"
+URL="http://127.0.0.1:$PORT/quota"
 USERDATA="${T3CODE_HOME:-$HOME/.t3}/userdata"
 SETTINGS="$USERDATA/settings.json"
 THEMES="$USERDATA/themes"
 UNITS="$HOME/.config/systemd/user"
-AGENTS="$HOME/Library/LaunchAgents"
+LABEL="t3-boat-usage"
+PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 export PYTHONUTF8=1 # labels and theme names are not ASCII, and the locale may be
 
 usage() {
-  sed -n '4,8s/^#  *//p' "$0" >&2
+  sed -n '4,7s/^#  *//p' "$0" >&2
   exit 2
 }
 fail() {
@@ -34,9 +34,9 @@ fail() {
 }
 
 t3_source() { # t3_source <url, or empty to remove>
-  python3 - "$SETTINGS" "$SERVICE" "$NAME" "$1" <<'PY'
+  python3 - "$SETTINGS" "$1" <<'PY'
 import json, os, shutil, sys, tempfile, time
-path, service, name, url = sys.argv[1:]
+path, url = sys.argv[1:]
 path = os.path.realpath(path)  # so replacing it keeps a symlink
 settings, mode = {}, 0o600  # T3 writes the file when you first change a setting
 if os.path.exists(path):
@@ -46,14 +46,12 @@ if os.path.exists(path):
 if not isinstance(settings.get("usageLimitSources"), dict):
     settings["usageLimitSources"] = {}
 sources = settings["usageLimitSources"]
-before = list(sources.items())
+before = sources.get("boat")
 if url:
-    sources[service] = {"kind": "http", "label": name, "url": url, "enabled": True}
+    sources["boat"] = {"kind": "http", "label": "Boat", "url": url, "enabled": True}
 else:
-    sources.pop(service, None)
-if [name for name in sources if name in ("boat", "instabox")] == ["instabox", "boat"]:
-    sources["instabox"] = sources.pop("instabox")  # T3 keeps this order, and lib/card.css expects Boat first
-if list(sources.items()) == before:
+    sources.pop("boat", None)
+if sources.get("boat") == before:
     print("T3 settings: no change")
     raise SystemExit
 if os.path.exists(path):
@@ -64,7 +62,7 @@ with os.fdopen(fd, "w", encoding="utf-8") as f:
     f.write("\n")
 os.chmod(tmp, mode)
 os.replace(tmp, path)
-print("T3 settings: %s usage source %s" % (name, "added" if url else "removed"))
+print("T3 settings: Boat usage source %s" % ("added" if url else "removed"))
 PY
 }
 
@@ -151,14 +149,14 @@ PY
 }
 
 listen_launchd() {
-  mkdir -p "$AGENTS"
-  python3 - "$PLIST" "$LABEL" "$(command -v python3)" "$SCRIPT" "$PORT" "$BIN_VAR" "$(command -v "$SERVICE" || true)" <<'PY'
+  mkdir -p "$(dirname "$PLIST")"
+  python3 - "$PLIST" "$LABEL" "$(command -v python3)" "$ROOT/lib/card.py" "$PORT" "$(command -v boat || true)" <<'PY'
 import plistlib, sys
-path, label, python, script, port, bin_var, binary = sys.argv[1:]
+path, label, python, script, port, boat = sys.argv[1:]
 with open(path, "wb") as f:
     plistlib.dump({
         "Label": label,
-        "EnvironmentVariables": {bin_var: binary},
+        "EnvironmentVariables": {"T3_BOAT_BIN": boat},
         "ProgramArguments": [python, "-B", script],
         "Sockets": {"Listeners": {"SockNodeName": "127.0.0.1", "SockServiceName": port}},
         "inetdCompatibility": {"Wait": False},
@@ -173,15 +171,15 @@ systemd_quote() { # in a command, systemd gives \, ", %, and $ a meaning
 }
 
 listen_systemd() {
-  local binary python script
-  binary=$(systemd_quote "$BIN_VAR=$(command -v "$SERVICE" || true)")
+  local boat python script
+  boat=$(systemd_quote "T3_BOAT_BIN=$(command -v boat || true)")
   python=$(systemd_quote "$(command -v python3)")
-  script=$(systemd_quote "$SCRIPT")
+  script=$(systemd_quote "$ROOT/lib/card.py")
   mkdir -p "$UNITS"
   cat >"$UNITS/$LABEL.socket" <<EOF
 # Written by t3-boat-usage.
 [Unit]
-Description=$NAME usage for T3 Code's Limits page
+Description=Boat usage for T3 Code's Limits page
 
 [Socket]
 ListenStream=127.0.0.1:$PORT
@@ -194,11 +192,11 @@ EOF
   cat >"$UNITS/$LABEL@.service" <<EOF
 # Written by t3-boat-usage. Answers one request and exits.
 [Unit]
-Description=$NAME usage for T3 Code's Limits page (one request)
+Description=Boat usage for T3 Code's Limits page (one request)
 CollectMode=inactive-or-failed
 
 [Service]
-ExecStart=/usr/bin/env $binary $python -B $script
+ExecStart=/usr/bin/env $boat $python -B $script
 StandardInput=socket
 StandardOutput=journal
 StandardError=journal
@@ -209,25 +207,10 @@ EOF
   systemctl --user restart "$LABEL.socket"
 }
 
-[ $# -eq 1 ] || [ $# -eq 2 ] || usage
+[ $# -eq 1 ] || usage
 case "$1" in install | style | remove | print) ;; *) usage ;; esac
-SERVICE="${2:-boat}"
-case "$SERVICE" in
-  boat)
-    NAME=Boat PORT="${T3_BOAT_PORT:-8791}" PORT_VAR=T3_BOAT_PORT BIN_VAR=T3_BOAT_BIN
-    SCRIPT="$ROOT/lib/card.py" OTHER=t3-instabox-usage
-    ;;
-  instabox)
-    NAME=Instabox PORT="${T3_INSTABOX_PORT:-8792}" PORT_VAR=T3_INSTABOX_PORT BIN_VAR=T3_INSTABOX_BIN
-    SCRIPT="$ROOT/lib/instabox.py" OTHER=t3-boat-usage
-    ;;
-  *) usage ;;
-esac
-URL="http://127.0.0.1:$PORT/quota"
-LABEL="t3-$SERVICE-usage"
-PLIST="$AGENTS/$LABEL.plist"
 python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' || fail "This needs python3 3.9 or newer."
-[ "$1" != print ] || exec python3 -B "$SCRIPT" --print
+[ "$1" != print ] || exec python3 -B "$ROOT/lib/card.py" --print
 [ -d "$USERDATA" ] || fail "No T3 Code data in $USERDATA. Set T3CODE_HOME if T3's home folder is somewhere else."
 
 case "$1" in
@@ -236,11 +219,7 @@ case "$1" in
     ;;
   remove)
     t3_source ""
-    if [ -e "$UNITS/$OTHER.socket" ] || [ -e "$AGENTS/$OTHER.plist" ]; then
-      echo "T3 themes: no change, because the other card still needs the look"
-    else
-      t3_style ""
-    fi
+    t3_style ""
     if [ "$(uname -s)" = Darwin ]; then
       launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
       ! launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1 || fail "launchd did not stop the listener, so $PLIST is still there."
@@ -255,7 +234,7 @@ case "$1" in
     echo "The listener is gone."
     ;;
   install)
-    [[ "$PORT" =~ ^[0-9]+$ ]] || fail "$PORT_VAR must be a number."
+    [[ "$PORT" =~ ^[0-9]+$ ]] || fail "T3_BOAT_PORT must be a number."
     case "$(uname -s)" in
       Darwin) listen_launchd ;;
       Linux) listen_systemd ;;
@@ -263,9 +242,9 @@ case "$1" in
     esac
     curl -fsS --max-time 15 "$URL" | python3 -c '
 import json, sys
-print(sys.argv[1] + " says:")
+print("Boat says:")
 for account in json.load(sys.stdin)["accounts"]:
-    print("    " + " ".join(account["label"].split()))' "$NAME" || fail "The listener on $URL did not answer. Run ./t3-boat-usage print $SERVICE to see why."
+    print("    " + " ".join(account["label"].split()))' || fail "The listener on $URL did not answer. Run ./t3-boat-usage print to see why."
     t3_source "$URL"
     t3_style "$ROOT/lib/card.css"
     ;;

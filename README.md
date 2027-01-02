@@ -1,21 +1,22 @@
-# Boat and Instabox usage for T3 Code
+# t3-boat-usage
 
-See your [Boat](https://boat.dev) and [Instabox](https://instabox.sh) credit, running VMs, and plan limits on [T3 Code](https://github.com/pingdotgg/t3code)'s **Usage > Limits** page, next to your Claude and Grok limits. Each service gets a card of its own. Install one or both.
+See your [Boat](https://boat.dev) credit, running VMs, active CI jobs, and plan limits on [T3 Code](https://github.com/pingdotgg/t3code)'s **Usage > Limits** page, next to your Claude and Grok limits.
 
-![The Boat card and the Instabox card](docs/both.png)
+![The Boat card on T3 Code's Limits page, under the Claude and Grok cards](docs/desktop.png)
 
-The names and numbers in these pictures are made up. This one shows the cards in a copy of the page's structure, not in T3 itself.
+The names in these pictures are made up.
 
-This is a fork of [cpugenius/t3-boat-usage](https://github.com/cpugenius/t3-boat-usage), which made the Boat card and its look. The fork adds the Instabox card, a theme for machines that have none, and more columns for long VM lists. We offered these changes to the original project too.
+This is a fork of [cpugenius/t3-boat-usage](https://github.com/cpugenius/t3-boat-usage), which made the card and its look. The fork adds a theme for machines that have none, more columns for long VM lists, and the time when a full start limit frees up.
+
+For Instabox there is a separate project, [t3-instabox-usage](https://github.com/yotamleo/t3-instabox-usage). The two do not need each other, and both can run on one machine.
 
 ## What you need
 
 - T3 Code. The original was tested on 0.1.17 and 0.1.18. We use this fork on nightly 0.1.19.
 - Linux with systemd, or macOS.
 - Python 3.9 or newer. There is nothing else to install.
-- For the Boat card, the `boat` command, signed in with `boat login`. A key made with `boat api-key create <name> --preset ci` can also read everything the card shows.
-- For the Instabox card, the `instabox` command, signed in with `instabox login`.
-- A T3 theme that is not built in, if you want the look above. T3's built-in themes accept no css, so with those you get the plain text version. If you have no theme of your own, `install` adds one in T3 Code's colors, "T3 Code + Boat". Choose it under **Settings > Appearance**. The script only sees themes in `~/.t3/userdata/themes`, not one that you imported in the app. To use the cards with an imported theme, copy its file there under a new name, then run `install`. T3 prefers the imported theme if both have the same name.
+- The `boat` command, signed in with `boat login`. A key made with `boat api-key create <name> --preset ci` can also read everything the card shows.
+- A T3 theme that is not built in, if you want the look above. T3's built-in themes accept no css, so with those you get the plain text version. If you have no theme of your own, `install` adds one in T3 Code's colors, "T3 Code + Boat". Choose it under **Settings > Appearance**. The script only sees themes in `~/.t3/userdata/themes`, not one that you imported in the app. To use the card with an imported theme, copy its file there under a new name, then run `install`. T3 prefers the imported theme if both have the same name.
 
 ## Install
 
@@ -24,19 +25,19 @@ Run this on the machine where T3 Code's server runs:
 ```bash
 git clone https://github.com/yotamleo/t3-boat-usage
 cd t3-boat-usage
-./t3-boat-usage install           # the Boat card
-./t3-boat-usage install instabox  # the Instabox card
+./t3-boat-usage install
 ```
 
-Open **Usage > Limits** in T3. The cards show up within a few seconds, with no restart. If T3 asks "Show agent usage?", answer that first, because the question covers the page. Keep the folder, because T3 gets its numbers from the code in it. To update, run `git pull` and then the same `install` commands again.
+Open **Usage > Limits** in T3. The card shows up within a few seconds, with no restart. If T3 asks "Show agent usage?", answer that first, because the question covers the page. Keep the folder, because T3 gets its numbers from the code in it. To update, run `git pull` and then `./t3-boat-usage install` again.
+
+This repository used to have the Instabox card too. If you installed that card from here, update as above and then run `install` from [t3-instabox-usage](https://github.com/yotamleo/t3-instabox-usage), which takes over the old listener and settings. If you had only the Instabox card, run `./t3-boat-usage remove` here instead of `install`, to take out the old css.
 
 | Command | What it does |
 | --- | --- |
-| `./t3-boat-usage install` | Adds the Boat card on this machine |
-| `./t3-boat-usage install instabox` | Adds the Instabox card on this machine |
+| `./t3-boat-usage install` | Adds the card on this machine |
 | `./t3-boat-usage style` | Adds only the look, for a machine whose T3 shows another machine's card |
-| `./t3-boat-usage remove` | Undoes all of it for Boat. Add `instabox` for the other card |
-| `./t3-boat-usage print` | Prints the answer T3 gets for Boat, and changes nothing. Add `instabox` for the other card |
+| `./t3-boat-usage remove` | Undoes all of it |
+| `./t3-boat-usage print` | Prints the answer T3 gets, and changes nothing |
 
 Install it on one machine only. T3's Limits page combines every connected machine, so a second install shows the same card twice.
 
@@ -48,14 +49,7 @@ Install it on one machine only. T3's Limits page combines every connected machin
 - **Starts.** Boat counts the starts of the last 24 hours, hour, and minute, so they never reset all at once. Each start frees up when it is that old. When a limit is full, the line says in how many hours the next start frees up, and at what time.
 - **Warnings.** The card warns about a VM with auto-stop turned off, a VM in trouble, a CI job that Boat refused or paused, a payment that is past due, and anything it could not read. A CI job that ran and failed is only counted.
 
-![The Boat card with warnings, low credit, and limits that are almost used up](docs/warnings.png)
-
-### What differs on the Instabox card
-
-- **Credit** is the plan's monthly allowance and the credit you bought, together.
-- **VMs** with the same metadata share a line, so `create --meta job=web-tests` groups the VMs that a script starts.
-- **Starts** take the place of the CI jobs, with what you used this month and whether auto top-up is on. The day's starts reset at midnight UTC, and the line says in how many hours that is, and the time on the machine that runs the card. The hour and the minute work like Boat's.
-- **Warnings** also tell you when the included starts are used up and the next one costs money.
+![The card with warnings, low credit, and limits that are almost used up](docs/warnings.png)
 
 ## On your phone
 
@@ -75,33 +69,30 @@ Run it in this folder. If the bar wraps onto a second line, use a smaller number
 
 T3 Code can poll an "HTTP quota source", a local address that answers with percentages. `install` sets up three things:
 
-1. systemd or launchd listens on `127.0.0.1:8791` for Boat and `127.0.0.1:8792` for Instabox. Each request starts `lib/card.py` or `lib/instabox.py`, which runs a few read-only `boat` or `instabox` commands, answers, and exits. Nothing keeps running in between.
-2. T3's `settings.json` gets a usage source named `boat` or `instabox`. The script saves a backup next to the file first.
-3. Your own T3 themes get `lib/card.css`, between two marker comments. The script backs up each theme the first time. Removing the last card takes the css out again, and deletes the theme that `install` added unless you changed it.
+1. systemd or launchd listens on `127.0.0.1:8791`. Each request starts `lib/card.py`, which runs five read-only `boat` commands, answers, and exits. Nothing keeps running in between.
+2. T3's `settings.json` gets a usage source named `boat`. The script saves a backup next to the file first.
+3. Your own T3 themes get `lib/card.css`, between two marker comments. The script backs up each theme the first time. `remove` takes the css out again, and deletes the theme that `install` added unless you changed it.
 
 T3 polls every 5 minutes by default, so a short CI job may never show as active.
 
-The answer contains the names of your VMs, repos, and CI jobs, and the metadata values of Instabox VMs that share a line. It has no password. It listens only on your own machine and refuses requests for any other host name, but any program or user on that machine can read it.
+The answer contains the names of your VMs, repos, and CI jobs. It has no password. It listens only on your own machine and refuses requests for any other host name, but any program or user on that machine can read it.
 
-Set `T3_BOAT_PORT` or `T3_INSTABOX_PORT` to use another port, and `T3CODE_HOME` if T3's home folder is not `~/.t3`.
+Set `T3_BOAT_PORT` to use another port, and `T3CODE_HOME` if T3's home folder is not `~/.t3`.
 
 ## Known limits
 
 - The css finds the card by the shape of T3's page. If a T3 update changes that, the card falls back to plain text or looks wrong until the css is fixed.
-- The css also applies to any other HTTP quota source you add, and it will look wrong there.
+- The css also applies to any other HTTP quota source you add, and it will look wrong there. The card of t3-instabox-usage is the exception.
 - Boat reports when the billing period ends but not when it starts, so the pace line assumes it started one calendar month earlier.
-- The Boat card was tested on the $20 and $100 plans. The hourly VM prices are in `lib/boat.py`, as of December 2026.
-- The css cannot tell the two cards apart by name. It gives the second one the Instabox icon and color, so an Instabox card without a Boat card looks like Boat's.
-- The Instabox card was tested on the Pro plan only.
+- It was tested on Boat's $20 and $100 plans. The hourly VM prices are in `lib/boat.py`, as of December 2026.
 - It does not support Windows.
 
 ## Develop
 
 ```bash
 python3 -I tests/test_card.py
-python3 -I tests/test_instabox.py
 ```
 
 `lib/card.css` contains two small fonts that draw nothing and only set character widths. `tools/make_fonts.py` builds them.
 
-This is a personal project. It is not made or endorsed by Boat, Instabox, or T3 Code. MIT license, like the original by [cpugenius](https://github.com/cpugenius).
+This is a personal project. It is not made or endorsed by Boat or T3 Code. MIT license, like the original by [cpugenius](https://github.com/cpugenius).
